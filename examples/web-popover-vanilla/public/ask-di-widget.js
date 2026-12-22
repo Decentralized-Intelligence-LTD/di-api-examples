@@ -165,7 +165,7 @@ export function mountAskDIWidget({
   let lang = defaultLang === 'zh' ? 'zh' : 'en';
   let activeController = null;
   let completedTurns = 0;
-  let userPinnedScroll = false;
+  let speakingHandles = new Set();
   let hasLiveRun = false;
   let userEdited = false;
   let allKols = [];
@@ -208,10 +208,16 @@ export function mountAskDIWidget({
     });
   }
 
-  function highlightRoster(handle) {
+  function syncSpeakingRoster() {
     rosterEl.querySelectorAll('.di-roster-chip').forEach((el) => {
-      el.classList.toggle('speaking', Boolean(handle) && el.dataset.handle === handle);
+      el.classList.toggle('speaking', speakingHandles.has(el.dataset.handle));
     });
+  }
+
+  function highlightRoster(handle) {
+    speakingHandles.clear();
+    if (handle) speakingHandles.add(handle);
+    syncSpeakingRoster();
   }
 
   async function ensureCatalog() {
@@ -249,11 +255,13 @@ export function mountAskDIWidget({
     }
     hasLiveRun = false;
     completedTurns = 0;
-    userPinnedScroll = false;
+    speakingHandles.clear();
     userEdited = false;
     bodyEl.hidden = true;
+    bodyEl.scrollTop = 0;
     turnCounter.textContent = '0 / 6';
     feedEl.innerHTML = '';
+    feedEl.scrollTop = 0;
     stancePill.hidden = true;
     stancePill.textContent = '';
     summaryPending.hidden = true;
@@ -366,10 +374,6 @@ export function mountAskDIWidget({
     `;
   }
 
-  function autoScroll() {
-    if (!userPinnedScroll) feedEl.scrollTo({ top: feedEl.scrollHeight, behavior: 'smooth' });
-  }
-
   function handleEvent(eventName, data, meta, t0) {
     switch (eventName) {
       case 'run.started':
@@ -391,8 +395,12 @@ export function mountAskDIWidget({
       case 'turn.started': {
         const handle = data.handle || '';
         const round = data.round || 1;
-        highlightRoster(handle);
-        setStatus('live', lang === 'en' ? `Round ${round}/2 · @${handle}` : `第 ${round}/2 轮 · ${data.display_name || handle}`);
+        if (handle) speakingHandles.add(handle);
+        syncSpeakingRoster();
+        if (completedTurns === 0) {
+          setStatus('live', lang === 'en' ? `Round ${round}/2 · Formulating…` : `第 ${round}/2 轮 · 推演中…`);
+        }
+        feedEl.querySelector('.di-empty-state')?.remove();
         const cardId = `di-turn-${round}-${handle}`;
         if (!feedEl.querySelector(`#${CSS.escape(cardId)}`)) {
           const kol = rosterMap.get(handle) || data;
@@ -414,7 +422,6 @@ export function mountAskDIWidget({
             </div>
           `;
           feedEl.appendChild(card);
-          autoScroll();
         }
         break;
       }
@@ -424,15 +431,23 @@ export function mountAskDIWidget({
         const round = data.round || 1;
         completedTurns += 1;
         turnCounter.textContent = `${completedTurns} / 6`;
+        if (handle) speakingHandles.delete(handle);
+        syncSpeakingRoster();
+        setStatus(
+          'live',
+          lang === 'en'
+            ? `Roundtable · ${completedTurns}/6 ready`
+            : `圆桌发言 · 已就绪 ${completedTurns}/6`
+        );
         feedEl.querySelector('.di-empty-state')?.remove();
         const kol = rosterMap.get(handle) || data;
         const cardId = `di-turn-${round}-${handle}`;
-        let card = feedEl.querySelector(`#${CSS.escape(cardId)}`);
-        if (!card) {
-          card = document.createElement('article');
-          card.id = cardId;
-          feedEl.appendChild(card);
-        }
+        feedEl.querySelector(`#${CSS.escape(cardId)}`)?.remove();
+
+        // Keep completed cards at the top in arrival order and pending thinking cards below;
+        // never auto-scroll to the bottom so readers stay anchored on sentence 1.
+        const card = document.createElement('article');
+        card.id = cardId;
         card.className = 'di-turn-card';
         card.innerHTML = `
           <div class="di-turn-head">
@@ -445,12 +460,21 @@ export function mountAskDIWidget({
           </div>
           <div class="di-turn-text">${escapeHtml(data.content || '')}</div>
         `;
-        autoScroll();
+        const firstThinking = feedEl.querySelector('.di-turn-card.thinking');
+        if (firstThinking) {
+          feedEl.insertBefore(card, firstThinking);
+        } else {
+          feedEl.appendChild(card);
+        }
+        if (completedTurns === 1) {
+          feedEl.scrollTop = 0;
+        }
         break;
       }
 
       case 'stage.started':
-        highlightRoster('');
+        speakingHandles.clear();
+        syncSpeakingRoster();
         setStatus('live', lang === 'en' ? 'Synthesizing DI verdict…' : 'DI 正在生成综合结论…');
         break;
 
@@ -487,11 +511,13 @@ export function mountAskDIWidget({
 
     hasLiveRun = true;
     bodyEl.hidden = false;
+    bodyEl.scrollTop = 0;
     completedTurns = 0;
-    userPinnedScroll = false;
+    speakingHandles.clear();
     sendBtn.disabled = true;
     shuffleBtn.disabled = true;
     turnCounter.textContent = '0 / 6';
+    feedEl.scrollTop = 0;
     feedEl.innerHTML = `
       <div class="di-empty-state">
         <span class="di-pulse-ring"></span>
@@ -540,9 +566,6 @@ export function mountAskDIWidget({
     e.preventDefault();
     const text = input.value.trim();
     if (text) run(text);
-  });
-  feedEl.addEventListener('scroll', () => {
-    userPinnedScroll = feedEl.scrollHeight - feedEl.scrollTop - feedEl.clientHeight > 36;
   });
   langBtns.forEach((btn) => {
     btn.addEventListener('click', () => {

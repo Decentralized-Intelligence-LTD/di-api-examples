@@ -386,6 +386,7 @@
 .di-kol-scroll {
   max-height: 210px;
   overflow-y: auto;
+  overflow-anchor: none;
   display: flex;
   flex-direction: column;
   gap: 8px;
