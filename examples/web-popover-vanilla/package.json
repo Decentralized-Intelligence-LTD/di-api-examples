@@ -1,0 +1,13 @@
+{
+  "name": "di-ask-web-popover-vanilla",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Zero-dependency Ask DI floating popover widget + Node SSE proxy for api.di.xyz",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node server.mjs"
+  }
+}

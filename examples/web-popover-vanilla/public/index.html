@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ask DI — Minimal Web Integration Example</title>
+  <link rel="stylesheet" href="/ask-di-widget.css" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #F4F5FA;
+      color: #111827;
+      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", system-ui, sans-serif;
+      padding: 40px 20px;
+    }
+    .shell {
+      max-width: 860px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .card {
+      background: #FFFFFF;
+      border: 1px solid rgba(15, 23, 42, 0.08);
+      border-radius: 14px;
+      padding: 20px 22px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    }
+    .market-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .market-head h1 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+    .meta-row {
+      margin-top: 4px;
+      display: flex;
+      gap: 12px;
+      font-size: 12.5px;
+      color: #6B7280;
+    }
+    .mode-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #EEF2FF;
+      color: #4338CA;
+    }
+    .outcomes {
+      margin-top: 16px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .outcome-btn {
+      text-align: left;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(15, 23, 42, 0.1);
+      background: #FAFBFD;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font: inherit;
+    }
+    .outcome-btn.active {
+      border-color: #2F7CF6;
+      background: #EFF6FF;
+    }
+    .outcome-btn strong { font-size: 14px; color: #111827; }
+    .outcome-btn span { font-size: 12px; font-weight: 700; color: #2F7CF6; }
+    @media (max-width: 720px) {
+      .outcomes { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <section class="card">
+      <div class="market-head">
+        <div>
+          <h1>What will Fed Rate hit before 2027?</h1>
+          <div class="meta-row">
+            <span>Vol $681,793</span>
+            <span>Ends Dec 31</span>
+            <span class="mode-pill" id="modeBadge">Sandbox</span>
+          </div>
+        </div>
+        <!-- Mount target for the standalone Ask DI widget -->
+        <div id="askDiMount"></div>
+      </div>
+
+      <div class="outcomes" id="outcomes">
+        <button type="button" class="outcome-btn active" data-label="↑ 5.5%" data-yes="5.3¢">
+          <strong>↑ 5.5%</strong><span>Yes 5.3¢</span>
+        </button>
+        <button type="button" class="outcome-btn" data-label="↑ 5.0%" data-yes="2.6¢">
+          <strong>↑ 5.0%</strong><span>Yes 2.6¢</span>
+        </button>
+        <button type="button" class="outcome-btn" data-label="↓ 3.25%" data-yes="0.5¢">
+          <strong>↓ 3.25%</strong><span>Yes 0.5¢</span>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { mountAskDIWidget } from '/ask-di-widget.js';
+
+    let selected = { label: '↑ 5.5%', yes: '5.3¢' };
+
+    const buildQuestion = (lang) =>
+      lang === 'zh'
+        ? `2027 年前美联储利率会触及 ${selected.label} 吗？当前 Yes 报价 ${selected.yes}，评估赔率定价偏差。`
+        : `Will the Fed Rate hit ${selected.label} before 2027? Yes trades at ${selected.yes}. Is this tail outcome mispriced?`;
+
+    const widget = mountAskDIWidget({
+      anchor: document.getElementById('askDiMount'),
+      endpoint: '/api/ask-di',
+      kolsEndpoint: '/api/kols',
+      getQuestion: buildQuestion,
+    });
+
+    document.getElementById('outcomes').addEventListener('click', (e) => {
+      const btn = e.target.closest('.outcome-btn');
+      if (!btn) return;
+      selected = { label: btn.dataset.label, yes: btn.dataset.yes };
+      document.querySelectorAll('.outcome-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      widget.setQuestion(buildQuestion('en'));
+    });
+
+    fetch('/api/mode')
+      .then((r) => r.json())
+      .then((m) => {
+        const badge = document.getElementById('modeBadge');
+        badge.textContent = m.sandbox ? 'Sandbox · di_test_public' : 'Live · api.di.xyz';
+      })
+      .catch(() => {});
+  </script>
+</body>
+</html>

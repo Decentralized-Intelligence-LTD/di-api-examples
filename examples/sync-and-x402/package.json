@@ -1,0 +1,10 @@
+{
+  "name": "di-ask-sync-and-x402",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Minimal Node.js CLI examples for synchronous JSON, W3C SSE streaming, and x402 v2 quote inspection",
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
